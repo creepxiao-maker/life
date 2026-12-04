@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.log
+.log.json
+agent-tools/
+_check.js
+.env
+.env.*

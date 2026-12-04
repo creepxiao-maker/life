@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>吃饭记录</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f1ea;
+    --card: #fffdf9;
+    --ink: #1c1915;
+    --muted: #6d655c;
+    --line: #e3dcd2;
+    --accent: #1f6b45;
+    --warn: #8a4b12;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 16px/1.5 "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem 1rem 3rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
+  .sub { color: var(--muted); margin: 0 0 1rem; font-size: 0.92rem; }
+  .total {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .total b { display: block; font-size: 2rem; letter-spacing: -0.03em; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin: 0.6rem 0 0.25rem; }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  input[type="date"], input[type="datetime-local"], textarea, select, input[type="number"], input[type="text"] {
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+  }
+  textarea { min-height: 7rem; resize: vertical; }
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 0.65rem 0.9rem;
+    background: var(--accent);
+    color: #fff;
+    min-height: 44px;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button.warn { background: transparent; color: var(--warn); border: 1px solid var(--line); }
+  .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+[hidden] { display: none !important; }
+  .row > * { flex: 1; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    margin: 0.75rem 0;
+  }
+  .line { border-top: 1px solid var(--line); padding-top: 0.7rem; margin-top: 0.7rem; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+  .grid label { margin-top: 0; }
+  .kcal { font-size: 1.15rem; margin: 0.35rem 0; }
+  .basis { color: var(--muted); font-size: 0.85rem; margin: 0.2rem 0 0; }
+  .miss { color: var(--warn); }
+  .meal-head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+  .thumb { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; margin-top: 0.5rem; }
+  details { margin-top: 1rem; color: var(--muted); font-size: 0.92rem; }
+  .check { color: var(--warn); font-weight: 600; }
+  @media (max-width: 520px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>吃饭记录</h1>
+  <p class="sub">按熟米饭、打菜勺和吸油率估算。同一道菜保持同一个数。照片只留在这台设备上。</p>
+  <p id="check" class="check" hidden></p>
+
+  <section class="total">
+    <label for="day">这一天</label>
+    <input id="day" type="date">
+    <b id="day-total">0</b>
+    <span>千卡 · 只加已经记下的餐</span>
+  </section>
+
+  <div id="meals"></div>
+
+  <section class="card">
+    <h2 style="font-size:1rem;margin:0">记一餐</h2>
+    <label for="when">时间</label>
+    <input id="when" type="datetime-local">
+    <label for="text">吃了什么</label>
+    <textarea id="text" placeholder="例如：200g米饭，3勺肉末豇豆，一片梅菜扣肉，一杯茉莉花香拿铁去糖"></textarea>
+    <label for="eaten">这餐吃了多少</label>
+    <select id="eaten">
+      <option value="1">全部</option>
+      <option value="0.7">大半</option>
+      <option value="0.5">一半</option>
+      <option value="0.2">几口</option>
+    </select>
+    <label for="photo">照片（可选，不参与计算）</label>
+    <input id="photo" type="file" accept="image/*">
+    <div class="row">
+      <button type="button" id="calc">算出这餐</button>
+      <button type="button" class="ghost" id="clear">清空</button>
+    </div>
+    <div id="draft"></div>
+    <div class="row" id="save-row" hidden>
+      <button type="button" id="save">记下来</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:1rem;margin:0">交给电脑或对话</h2>
+    <p class="sub">默认导出最近 7 天，不含照片。周统计在对话里做。</p>
+    <div class="row">
+      <button type="button" id="export">导出 log.json</button>
+      <button type="button" class="ghost" id="import-btn">读入</button>
+    </div>
+    <input id="import" type="file" accept="application/json,.json" hidden>
+  </section>
+
+  <details>
+    <summary>这页用的算法</summary>
+    <p>米饭按熟重。大米先生打菜勺 40 克。炒菜和凉拌的油按成品重量的 10%，煎肉按 5%，蒸和白灼不加烹调油。红油按 15%。扣肉、红烧用成品热量，里面已经含油和糖。糖醋另加成品重量 4% 的糖；细肉丝按每条 4 克肉，再加 1 克油和 1 克糖。瑞幸茉莉花香拿铁、大杯、冰、不另外加糖，取 90 千卡。打菜大约上下差两到三成。</p>
+    <div id="templates"></div>
+  </details>
+</main>
+<script id="app">
+const KEY = "meal-tool-v1";
+const SCOOP_G = 40;
+
+const FOODS = [
+  { id: "rice", name: "米饭", keys: ["米饭", "熟饭"], kcal100: 116, oil: 0, plain: true, units: { 碗: 240, 小碗: 120 }, note: "熟重" },
+  { id: "sweet", name: "红薯", keys: ["红薯", "地瓜"], kcal100: 95, oil: 0, plain: true, units: { 个: 200, 只: 200 }, note: "蒸熟" },
+  { id: "pumpkin", name: "贝贝南瓜", keys: ["贝贝南瓜", "南瓜"], kcal100: 40, oil: 0, plain: true, units: { 个: 160, 只: 160 } },
+  { id: "jiangdou", name: "肉末豇豆", keys: ["肉末豇豆"], kcal100: 75, oil: 0.1, units: { 勺: SCOOP_G, 小碗: 120, 碗: 120 } },
+  { id: "cowpea", name: "豇豆", keys: ["豇豆"], kcal100: 29, oil: 0, units: { 勺: SCOOP_G, 小碗: 120, 碗: 150 } },
+  { id: "jiding", name: "双椒鸡丁", keys: ["双椒鸡丁", "双脚鸡丁"], kcal100: 85, oil: 0.1, units: { 勺: SCOOP_G, 小碗: 120, 碗: 120 } },
+  { id: "kourou", name: "梅菜扣肉", keys: ["梅菜扣肉", "扣肉"], kcal100: 400, oilInKcal: true, oil: 0, units: { 片: 50 } },
+  { id: "hongshao", name: "红烧肉", keys: ["红烧肉"], kcal100: 400, oilInKcal: true, oil: 0, units: { 片: 50, 块: 50 } },
+  { id: "fans", name: "蚂蚁上树粉丝", keys: ["蚂蚁上树"], kcal100: 80, oil: 0.1, units: { 夹: 20 }, swallow: ["粉丝"], note: "没有肉末时仍按粉丝" },
+  { id: "fen", name: "粉丝", keys: ["粉丝"], kcal100: 80, oil: 0.1, units: { 夹: 20 } },
+  { id: "rousi", name: "糖醋肉丝", keys: ["糖醋肉丝", "肉丝"], kcal100: 143, oil: 0, units: { 条: 4 }, oilEach: 1, sugarEach: 1 },
+  { id: "dougan", name: "红油豆干", keys: ["红油豆干"], kcal100: 140, oil: 0.15, units: { 夹: 20 } },
+  { id: "douganplain", name: "豆干", keys: ["豆干"], kcal100: 140, oil: 0, units: { 夹: 20 } },
+  { id: "gandoufu", name: "干豆腐", keys: ["干豆腐", "千张"], kcal100: 200, oil: 0, units: { 夹: 15 } },
+  { id: "leg", name: "鸡腿", keys: ["鸡腿"], kcal100: 180, oil: 0, units: { 个: 80, 只: 80 }, note: "去骨可食，成分表约180千卡/100克" },
+  { id: "wing", name: "鸡中翅", keys: ["鸡中翅", "鸡翅"], kcal100: 180, oil: 0, units: { 个: 25, 只: 25 }, note: "可食肉，骨头不计" },
+  { id: "egg", name: "鸡蛋", keys: ["鸡蛋"], kcal100: 144, oil: 0, plain: true, units: { 个: 50 } },
+  { id: "kongxin", name: "空心菜", keys: ["空心菜"], kcal100: 23, oil: 0, units: { 碗: 150, 小碗: 100, 把: 70 } },
+  { id: "green", name: "青菜", keys: ["青菜", "菠菜"], kcal100: 24, oil: 0, units: { 碗: 150, 小碗: 100, 把: 70 } },
+  { id: "latte", name: "茉莉花香拿铁", keys: ["茉莉花香拿铁", "茉莉拿铁"], fixedKcal: 90, drink: true, units: { 杯: 1 }, note: "大杯冰、不另外加糖，约76到94，取90" },
+  { id: "ham", name: "午餐肉", keys: ["午餐肉", "火腿片"], kcal100: 250, oilInKcal: true, oil: 0, units: { 片: 20 } },
+  { id: "sausage", name: "火腿肠", keys: ["火腿肠"], kcal100: 280, oilInKcal: true, oil: 0, units: { 根: 40, 条: 40 } }
+];
+
+function round10(n) { return Math.round(n / 10) * 10; }
+function round1(n) { return Math.round(n * 10) / 10; }
+
+function numWord(s) {
+  if (/^\d+(?:\.\d+)?$/.test(s)) return +s;
+  const map = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+  return map[s] ?? NaN;
+}
+
+function normalize(s) {
+  return String(s || "").replace(/半个个/g, "半个").replace(/瑞辛/g, "瑞幸").replace(/\s+/g, " ").trim();
+}
+
+function findFoods(chunk, foods) {
+  const hits = [];
+  foods.forEach(food => {
+    food.keys.forEach(key => {
+      let from = 0;
+      while (from < chunk.length) {
+        const at = chunk.indexOf(key, from);
+        if (at < 0) break;
+        hits.push({ at, end: at + key.length, key, food });
+        from = at + 1;
+      }
+    });
+  });
+  hits.sort((a, b) => a.at - b.at || (b.end - b.at) - (a.end - a.at) || (a.food.custom ? 0 : 1) - (b.food.custom ? 0 : 1));
+  const kept = [];
+  let covered = -1;
+  hits.forEach(h => {
+    if (h.at < covered) return;
+    const prev = kept[kept.length - 1];
+    if (prev && prev.food.swallow && prev.food.swallow.includes(h.key) && h.at <= prev.end + 2) {
+      covered = Math.max(covered, h.end);
+      return;
+    }
+    kept.push(h);
+    covered = h.end;
+  });
+  return kept;
+}
+
+function ratesFor(text, food, grams, count) {
+  if (food.oilInKcal) return { oilRate: 0, sugarRate: 0 };
+  if (food.oilEach != null && count) {
+    const oilG = food.oilEach * count;
+    const sugarG = (food.sugarEach || 0) * count;
+    return {
+      oilRate: grams ? oilG / grams : 0,
+      sugarRate: grams ? sugarG / grams : 0
+    };
+  }
+  if (/糖醋/.test(text)) return { oilRate: 0.1, sugarRate: 0.04 };
+  if (/红油/.test(text)) return { oilRate: 0.15, sugarRate: 0 };
+  if (/干锅|油炸|炸/.test(text) && !/糖醋/.test(text)) return { oilRate: 0.15, sugarRate: 0 };
+  if (/煎/.test(text)) return { oilRate: 0.05, sugarRate: 0 };
+  if (/蒸|白灼|水煮/.test(text)) return { oilRate: 0, sugarRate: 0 };
+  if (/炒|凉拌/.test(text)) return { oilRate: food.oil || 0.1, sugarRate: 0 };
+  return { oilRate: food.oil || 0, sugarRate: food.sugar || 0 };
+}
+
+function parseQty(text, food) {
+  const g = text.match(/(\d+(?:\.\d+)?)\s*(?:g|克)/i);
+  if (g && !food.drink) return { grams: +g[1], count: 0, how: g[1] + "克", unit: "克", unitEach: +g[1] };
+
+  const scoop = text.match(/(\d+|[一二两三四五六七八九十])\s*勺/);
+  if (scoop) {
+    const n = numWord(scoop[1]);
+    const each = food.units["勺"] || SCOOP_G;
+    return { grams: n * each, count: n, how: n + "勺 × " + each + "克", unit: "勺", unitEach: each };
+  }
+
+  if (/一小碗/.test(text)) {
+    const each = food.units["小碗"] || 120;
+    return { grams: each, count: 1, how: "一小碗 " + each + "克", unit: "小碗", unitEach: each };
+  }
+
+  let frac = null;
+  if (/四分之一|1\s*\/\s*4/.test(text)) frac = 0.25;
+  else if (/半个|一半|二分之一|1\s*\/\s*2/.test(text)) frac = 0.5;
+  else {
+    const f = text.match(/(\d+)\s*\/\s*(\d+)/);
+    if (f) frac = +f[1] / +f[2];
+  }
+  if (frac != null) {
+    const each = food.units["个"] || food.units["只"];
+    if (!each) return { grams: 0, count: frac, how: "有几分之几，但这道菜没有整只克数", missing: true, unit: "个", unitEach: 0 };
+    const label = frac === 0.5 ? "半只" : frac === 0.25 ? "四分之一只" : frac + "只";
+    return { grams: frac * each, count: frac, how: label + " × " + each + "克", unit: "个", unitEach: each };
+  }
+
+  const um = text.match(/(\d+|[一二两三四五六七八九十])\s*(片|夹|条|坨|碗|杯|根|只|个)/);
+  if (um) {
+    const n = numWord(um[1]);
+    const unit = um[2];
+    if (food.drink && (unit === "杯" || unit === "个")) {
+      return { grams: 0, count: n, how: n + "杯", unit: "杯", unitEach: 1 };
+    }
+    const each = food.units[unit];
+    if (each == null) return { grams: 0, count: n, how: "有「" + unit + "」，这道菜还没定这个单位", missing: true, unit, unitEach: 0 };
+    return { grams: n * each, count: n, how: n + unit + " × " + each + "克", unit, unitEach: each };
+  }
+
+  if (food.units["份"]) return { grams: food.units["份"], count: 1, how: "一份 " + food.units["份"] + "克", unit: "份", unitEach: food.units["份"] };
+  return { grams: 0, count: 0, how: "没有份量", missing: true, unit: "", unitEach: 0 };
+}
+
+function basisOf(food, qty, oilG, sugarG, text) {
+  const parts = [qty.how];
+  if (food.drink) parts.push(food.note || "按一杯");
+  else if (food.oilInKcal) parts.push("成品已含油糖，" + food.kcal100 + "千卡/100克");
+  else parts.push("食材" + food.kcal100 + "千卡/100克");
+  if (!food.drink && oilG >= 0.5) parts.push("油" + round1(oilG) + "克");
+  else if (!food.drink && !food.oilInKcal && /蒸|白灼|水煮/.test(text)) parts.push("不加烹调油");
+  else if (!food.plain && !food.drink && !food.oilInKcal && oilG < 0.5) parts.push("没写成炒或煎，先按不加烹调油");
+  if (sugarG >= 0.5) parts.push("糖" + round1(sugarG) + "克");
+  if (/标准甜|少甜|全糖/.test(text) && !/去糖|不另外加糖|无糖/.test(text)) parts.push("写了加糖，这里仍按去糖，要改就改数字");
+  if (food.note && !food.drink) parts.push(food.note);
+  return parts.filter(Boolean).join("；");
+}
+
+function lineFrom(prefix, food) {
+  const qty = parseQty(prefix, food);
+  const rates = ratesFor(prefix, food, qty.grams, qty.count);
+  const oilG = qty.grams * rates.oilRate;
+  const sugarG = qty.grams * rates.sugarRate;
+  const kcal = food.drink
+    ? round10((food.fixedKcal || 0) * (qty.count || 1))
+    : qty.missing ? 0 : round10(qty.grams * food.kcal100 / 100 + oilG * 9 + sugarG * 4);
+  return {
+    name: food.name,
+    grams: round1(qty.grams),
+    kcal100: food.kcal100 || 0,
+    oilRate: rates.oilRate,
+    sugarRate: rates.sugarRate,
+    oilG: round1(oilG),
+    sugarG: round1(sugarG),
+    oilInKcal: !!food.oilInKcal,
+    drink: !!food.drink,
+    fixedKcal: food.fixedKcal || 0,
+    count: qty.count || 1,
+    kcal,
+    basis: qty.missing ? qty.how : basisOf(food, qty, oilG, sugarG, prefix),
+    missing: !!qty.missing,
+    unit: qty.unit || "",
+    unitEach: qty.unitEach || 0,
+    oilTouched: false,
+    sugarTouched: false
+  };
+}
+
+function parseMeal(text, foods) {
+  const list = foods || FOODS;
+  const src = normalize(text);
+  if (!src) return [];
+  const chunks = src.split(/[，,；;。\n]|再加上|加上/).map(s => s.trim()).filter(Boolean);
+  const lines = [];
+  chunks.forEach(chunk => {
+    const hits = findFoods(chunk, list);
+    if (!hits.length) {
+      lines.push({
+        name: chunk, grams: 0, kcal100: 100, oilRate: 0, sugarRate: 0, oilG: 0, sugarG: 0,
+        drink: false, fixedKcal: 0, count: 1, kcal: 0, missing: true, unit: "", unitEach: 0,
+        oilTouched: false, sugarTouched: false, basis: "没有对应的菜，填每100克和克数"
+      });
+      return;
+    }
+    let prev = 0;
+    hits.forEach(h => {
+      lines.push(lineFrom(chunk.slice(prev, h.end), h.food));
+      prev = h.end;
+    });
+  });
+  return lines;
+}
+
+function recalc(line) {
+  if (line.drink && line.fixedKcal) {
+    line.kcal = round10(line.fixedKcal * (line.count || 1));
+    return line;
+  }
+  if (!line.oilTouched) line.oilG = round1(line.grams * (line.oilRate || 0));
+  if (!line.sugarTouched) line.sugarG = round1(line.grams * (line.sugarRate || 0));
+  line.kcal = line.missing && !line.grams ? 0 : round10(line.grams * line.kcal100 / 100 + line.oilG * 9 + line.sugarG * 4);
+  if (line.grams) line.missing = false;
+  return line;
+}
+
+function mealKcal(lines, eaten) {
+  const f = +eaten || 1;
+  return lines.reduce((sum, line) => sum + (line.drink ? line.kcal : round10(line.kcal * f)), 0);
+}
+
+function selfCheck() {
+  const cases = [
+    ["200g的米饭，半个个 蒸红薯 1/4 的蒸贝贝南瓜，一小碗 肉末豇豆；一小碗的 双脚鸡丁；一片 梅菜扣肉；两夹 蚂蚁上树粉丝没有肉末；4条 糖醋肉丝；一夹 凉拌红油豆干；一夹 凉拌香菜干豆腐", 1200, 10],
+    ["两个 煎鸡腿 去骨；200g 米饭；一碗 炒空心菜；再加上一杯 瑞辛咖啡 茉莉花香拿铁 去糖", 850, 4],
+    ["3勺肉末豇豆", 200, 1]
+  ];
+  const bad = [];
+  cases.forEach(([text, want, n]) => {
+    const lines = parseMeal(text, FOODS);
+    const got = lines.reduce((s, l) => s + l.kcal, 0);
+    if (got !== want || lines.length !== n || lines.some(l => l.missing)) {
+      bad.push(got + "/" + want + " [" + lines.map(l => l.name + ":" + l.kcal + (l.missing ? "?" : "")).join(" ") + "]");
+    }
+  });
+  return bad.join(" | ");
+}
+
+function loadStore() {
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY));
+    if (!data || !Array.isArray(data.meals)) return { meals: [], templates: [] };
+    data.templates = data.templates || [];
+    return data;
+  } catch (e) {
+    return { meals: [], templates: [] };
+  }
+}
+
+function saveStore(data) {
+  localStorage.setItem(KEY, JSON.stringify(data));
+}
+
+function allFoods(data) {
+  return data.templates.concat(FOODS);
+}
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function dayKey(d) {
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+function toLocalInput(d) {
+  return dayKey(d) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function boot() {
+  const failed = selfCheck();
+  const check = document.getElementById("check");
+  if (failed) {
+    check.hidden = false;
+    check.textContent = "算法自检没通过：" + failed;
+  }
+
+  const dayInput = document.getElementById("day");
+  const whenInput = document.getElementById("when");
+  const textInput = document.getElementById("text");
+  const eatenInput = document.getElementById("eaten");
+  const photoInput = document.getElementById("photo");
+  const draftEl = document.getElementById("draft");
+  const saveRow = document.getElementById("save-row");
+  const mealsEl = document.getElementById("meals");
+  const totalEl = document.getElementById("day-total");
+  const templatesEl = document.getElementById("templates");
+
+  let store = loadStore();
+  let draft = [];
+  let photo = "";
+  let editing = "";
+  const today = dayKey(new Date());
+  dayInput.value = today;
+  whenInput.value = toLocalInput(new Date());
+
+  function render() {
+    const day = dayInput.value || today;
+    const list = store.meals
+      .filter(m => dayKey(new Date(m.at)) === day)
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const total = list.reduce((s, m) => s + m.kcal, 0);
+    totalEl.textContent = String(total);
+    mealsEl.innerHTML = "";
+    if (!list.length) {
+      const p = document.createElement("p");
+      p.className = "sub";
+      p.textContent = "这一天还没记。";
+      mealsEl.appendChild(p);
+    }
+    list.forEach(m => {
+      const card = document.createElement("article");
+      card.className = "card";
+      const head = document.createElement("div");
+      head.className = "meal-head";
+      const t = document.createElement("strong");
+      const at = new Date(m.at);
+      t.textContent = pad(at.getHours()) + ":" + pad(at.getMinutes()) + " · " + m.kcal + " 千卡";
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "warn";
+      del.textContent = "删除";
+      del.addEventListener("click", () => {
+        store.meals = store.meals.filter(x => x.id !== m.id);
+        saveStore(store);
+        render();
+      });
+      head.append(t, del);
+      card.appendChild(head);
+      const p = document.createElement("p");
+      p.textContent = m.text;
+      card.appendChild(p);
+      m.items.forEach(item => {
+        const line = document.createElement("p");
+        line.className = "basis";
+        line.textContent = item.name + " " + item.kcal + " 千卡 · " + item.basis;
+        card.appendChild(line);
+      });
+      if (m.photo) {
+        const img = document.createElement("img");
+        img.className = "thumb";
+        img.alt = "这餐的照片";
+        img.src = m.photo;
+        card.appendChild(img);
+      }
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "ghost";
+      edit.textContent = "改这餐";
+      edit.addEventListener("click", () => loadMeal(m));
+      card.appendChild(edit);
+      mealsEl.appendChild(card);
+    });
+
+    templatesEl.innerHTML = "";
+    if (!store.templates.length) return;
+    const h = document.createElement("p");
+    h.textContent = "记住的菜";
+    templatesEl.appendChild(h);
+    store.templates.forEach(food => {
+      const row = document.createElement("div");
+      row.className = "row";
+      const name = document.createElement("span");
+      name.textContent = food.name;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ghost";
+      btn.textContent = "忘掉";
+      btn.addEventListener("click", () => {
+        store.templates = store.templates.filter(x => x.id !== food.id);
+        saveStore(store);
+        render();
+      });
+      row.append(name, btn);
+      templatesEl.appendChild(row);
+    });
+  }
+
+  function renderDraft() {
+    draftEl.innerHTML = "";
+    if (!draft.length) {
+      saveRow.hidden = true;
+      return;
+    }
+    saveRow.hidden = false;
+    const eaten = +eatenInput.value;
+    draft.forEach((line, index) => {
+      const box = document.createElement("div");
+      box.className = "line";
+      const name = document.createElement("input");
+      name.type = "text";
+      name.value = line.name;
+      name.addEventListener("input", () => { line.name = name.value; });
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      grid.append(
+        numField("每100克", line.kcal100, line.drink, v => { line.kcal100 = v; refresh(); }),
+        numField("克", line.grams, line.drink, v => { line.grams = v; line.oilTouched = false; line.sugarTouched = false; refresh(); }),
+        numField("油克", line.oilG, line.drink, v => { line.oilG = v; line.oilTouched = true; refresh(); }),
+        numField("糖克", line.sugarG, line.drink, v => { line.sugarG = v; line.sugarTouched = true; refresh(); })
+      );
+      const kcal = document.createElement("p");
+      kcal.className = "kcal";
+      const shown = line.drink ? line.kcal : round10(line.kcal * eaten);
+      kcal.textContent = shown + " 千卡";
+      const basis = document.createElement("p");
+      basis.className = "basis" + (line.missing ? " miss" : "");
+      basis.textContent = line.basis;
+      const actions = document.createElement("div");
+      actions.className = "row";
+      const remember = document.createElement("button");
+      remember.type = "button";
+      remember.className = "ghost";
+      remember.textContent = "记住这道";
+      remember.addEventListener("click", () => rememberLine(line));
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "warn";
+      remove.textContent = "删掉这行";
+      remove.addEventListener("click", () => { draft.splice(index, 1); renderDraft(); });
+      actions.append(remember, remove);
+      box.append(name, grid, kcal, basis, actions);
+      draftEl.appendChild(box);
+    });
+    const sum = document.createElement("p");
+    sum.className = "kcal";
+    sum.textContent = "这餐 " + mealKcal(draft, eaten) + " 千卡";
+    draftEl.appendChild(sum);
+  }
+
+  function numField(label, value, disabled, oninput) {
+    const wrap = document.createElement("label");
+    wrap.textContent = label;
+    const input = document.createElement("input");
+    input.type = "number";
+    input.step = "0.1";
+    input.value = String(value || 0);
+    input.disabled = !!disabled;
+    input.addEventListener("input", () => oninput(+input.value || 0));
+    wrap.appendChild(input);
+    return wrap;
+  }
+
+  function refresh() {
+    draft.forEach(recalc);
+    renderDraft();
+  }
+
+  function rememberLine(line) {
+    if (!line.name) return;
+    const food = {
+      id: "custom-" + line.name,
+      name: line.name,
+      keys: [line.name],
+      custom: true,
+      kcal100: line.kcal100,
+      oil: line.grams ? line.oilG / line.grams : 0,
+      sugar: line.grams ? line.sugarG / line.grams : 0,
+      oilInKcal: !!line.oilInKcal,
+      drink: !!line.drink,
+      fixedKcal: line.fixedKcal || 0,
+      units: {}
+    };
+    if (line.unit && line.unitEach) food.units[line.unit] = line.unitEach;
+    else if (line.grams) food.units["份"] = line.grams;
+    store.templates = store.templates.filter(x => x.name !== line.name);
+    store.templates.unshift(food);
+    saveStore(store);
+    render();
+  }
+
+  function loadMeal(m) {
+    editing = m.id;
+    textInput.value = m.text;
+    whenInput.value = toLocalInput(new Date(m.at));
+    eatenInput.value = String(m.eaten || 1);
+    photo = m.photo || "";
+    draft = m.items.map(item => Object.assign({ oilTouched: true, sugarTouched: true }, item));
+    renderDraft();
+  }
+
+  document.getElementById("calc").addEventListener("click", () => {
+    draft = parseMeal(textInput.value, allFoods(store));
+    draft.forEach(recalc);
+    renderDraft();
+  });
+
+  document.getElementById("clear").addEventListener("click", () => {
+    editing = "";
+    textInput.value = "";
+    photo = "";
+    photoInput.value = "";
+    draft = [];
+    eatenInput.value = "1";
+    renderDraft();
+  });
+
+  eatenInput.addEventListener("change", () => { if (draft.length) renderDraft(); });
+
+  photoInput.addEventListener("change", () => {
+    const file = photoInput.files && photoInput.files[0];
+    if (!file) { photo = ""; return; }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      photo = canvas.toDataURL("image/jpeg", 0.6);
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  });
+
+  document.getElementById("save").addEventListener("click", () => {
+    if (!draft.length) return;
+    draft.forEach(recalc);
+    const at = new Date(whenInput.value || Date.now());
+    const meal = {
+      id: editing || uid(),
+      at: at.toISOString(),
+      text: textInput.value.trim(),
+      eaten: +eatenInput.value || 1,
+      items: draft.map(line => ({
+        name: line.name,
+        grams: line.grams,
+        kcal100: line.kcal100,
+        oilG: line.oilG,
+        sugarG: line.sugarG,
+        oilRate: line.oilRate,
+        sugarRate: line.sugarRate,
+        drink: !!line.drink,
+        fixedKcal: line.fixedKcal || 0,
+        count: line.count || 1,
+        kcal: line.kcal,
+        basis: line.basis,
+        missing: !!line.missing,
+        unit: line.unit || "",
+        unitEach: line.unitEach || 0
+      })),
+      kcal: mealKcal(draft, eatenInput.value),
+      photo: photo || ""
+    };
+    store.meals = store.meals.filter(m => m.id !== meal.id);
+    store.meals.push(meal);
+    try { saveStore(store); }
+    catch (e) {
+      meal.photo = "";
+      store.meals = store.meals.filter(m => m.id !== meal.id);
+      store.meals.push(meal);
+      saveStore(store);
+      photo = "";
+    }
+    editing = "";
+    dayInput.value = dayKey(at);
+    draft = [];
+    textInput.value = "";
+    photoInput.value = "";
+    photo = "";
+    renderDraft();
+    render();
+  });
+
+  dayInput.addEventListener("change", render);
+
+  document.getElementById("export").addEventListener("click", () => {
+    const since = Date.now() - 7 * 86400000;
+    const meals = store.meals
+      .filter(m => new Date(m.at).getTime() >= since)
+      .map(m => {
+        const copy = Object.assign({}, m);
+        delete copy.photo;
+        return copy;
+      });
+    const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), meals, templates: store.templates }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "log.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById("import-btn").addEventListener("click", () => document.getElementById("import").click());
+  document.getElementById("import").addEventListener("change", () => {
+    const file = document.getElementById("import").files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = JSON.parse(String(reader.result));
+      const incoming = data.meals || [];
+      const ids = new Set(incoming.map(m => m.id));
+      store.meals = store.meals.filter(m => !ids.has(m.id)).concat(incoming);
+      if (Array.isArray(data.templates)) store.templates = data.templates;
+      saveStore(store);
+      render();
+    };
+    reader.readAsText(file);
+  });
+
+  render();
+}
+
+if (typeof document !== "undefined") boot();
+</script>
+</body>
+</html>
