@@ -9,6 +9,8 @@
 | `model/RULES.md` | 计算约定：吸油率、单位、能量密度、记录规则 |
 | `meal.html` | 本地浏览器记录页（可导出 `log.json`） |
 | `ledger/YYYY-MM-DD.md` | 当天各餐热量与食物详情 |
+| `training/PLAN.md` | 三分化：周一推、周三拉、周五腿 |
+| `training/YYYY-MM-DD.md` | 当天训练动作、重量、组数；每次必写感受 |
 
 台账**不区分**早中晚，一天内按餐次列出热量和明细。
 
