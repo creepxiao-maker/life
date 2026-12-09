@@ -6,3 +6,5 @@ agent-tools/
 _check.js
 .env
 .env.*
+~$*.xlsx
+.~lock.*
